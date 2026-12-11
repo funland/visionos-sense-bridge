@@ -83,6 +83,36 @@ final class SenseMotionTests: XCTestCase {
         XCTAssertTrue(cache.isCalibrated(.left) && !cache.isCalibrated(.right))
     }
 
+    func testAccelerationGDirectionDuringTranslation() throws {
+        // Values are in g in a fixed output frame, with +Y pointing up.
+        let cases: [(String, SIMD3<Float>, SIMD3<Float>)] = [
+            ("rest", .zero, [0, -1, 0]),
+            ("free fall", [0, -1, 0], .zero),
+            ("upward acceleration", [0, 1, 0], [0, -2, 0]),
+            ("partial downward acceleration", [0, -0.5, 0], [0, -0.5, 0]),
+            ("horizontal acceleration", [0.5, 0, -0.25], [-0.5, -1, 0.25]),
+            ("reversed horizontal acceleration", [-0.5, 0, 0.25], [0.5, -1, -0.25])
+        ]
+        let quarterTurn = simd_float3x3(columns: ([0, 0, -1], [0, 1, 0], [1, 0, 0]))
+        for localToWorld in [matrix_identity_float3x3, quarterTurn] {
+            for (name, worldAccelerationG, expected) in cases {
+                var motion = SenseMotion()
+                motion.useCalibration(localToWorld)
+                var output: SenseMotion.Output?
+                // Sustain constant acceleration until the smoothing filter settles.
+                for tick in 0...40 {
+                    let seconds = Double(tick) / 100
+                    let worldVelocity = worldAccelerationG * (9.80665 * Float(seconds))
+                    output = motion.push(.init(time: seconds, orientation: localToWorld,
+                                               localVelocity: localToWorld.transpose * worldVelocity,
+                                               localAngularVelocity: .zero))
+                }
+                let sample = try XCTUnwrap(output, name)
+                XCTAssertLessThan(simd_length(sample.accelerationG - expected), 0.0001, name)
+            }
+        }
+    }
+
     func testFirstFreshSampleDoesNotDifferentiateAcrossGap() {
         let still = SIMD3<Float>.zero
 

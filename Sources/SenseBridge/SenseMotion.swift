@@ -19,6 +19,8 @@ public struct SenseMotion {
     }
     public struct Output: Sendable {
         public let time: Double
+        /// Gravity minus filtered linear acceleration, in g along the calibrated axes.
+        /// At rest this points down. In sustained free fall it approaches zero.
         public let accelerationG: SIMD3<Float>
         public let radiansPerSecond: SIMD3<Float>
     }
@@ -113,7 +115,7 @@ public struct SenseMotion {
         let bounded = magnitude > 6 ? dynamic * (6 / magnitude) : dynamic
         let smoothing = min(1, Float(elapsed) * 44)
         filtered += (bounded - filtered) * smoothing
-        return Output(time: value.time, accelerationG: map * (localGravity + filtered),
+        return Output(time: value.time, accelerationG: map * (localGravity - filtered),
                       radiansPerSecond: map * value.localAngularVelocity)
     }
 }

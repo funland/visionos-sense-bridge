@@ -34,6 +34,17 @@ public final class SenseTracking {
         default: break
         }
     }
+    // ARKit loads a device asynchronously outside the main actor. Look up the
+    // same connected device there and return only the Sendable Accessory.
+    private nonisolated static func loadAccessory(for id: ObjectIdentifier) async -> Accessory? {
+        if #available(visionOS 27.0, *),
+           let device = GCSpatialAccessory.spatialAccessories.first(where: { ObjectIdentifier($0) == id }) {
+            return try? await Accessory(device: device)
+        }
+        guard let controller = GCController.controllers().first(where: { ObjectIdentifier($0) == id }) else { return nil }
+        return try? await Accessory(device: controller)
+    }
+
     private var calibrations = SenseCalibrationCache()
     private var generation: UInt64 = 0
 
@@ -50,7 +61,7 @@ public final class SenseTracking {
                 let plausibleSense = device.productCategory == GCProductCategorySpatialController ||
                     name.contains("sense") || name.contains("psvr2") || name.contains("sony")
                 guard plausibleSense else { continue }
-                guard let accessory = try? await Accessory(device: device) else { continue }
+                guard let accessory = await Self.loadAccessory(for: ObjectIdentifier(device)) else { continue }
                 guard generation == ticket else { return }
                 insert(accessory, device: device, into: &found)
             }
@@ -61,7 +72,7 @@ public final class SenseTracking {
         }
         if !dedicated {
             for controller in controllers where controller.productCategory == GCProductCategorySpatialController {
-                guard let accessory = try? await Accessory(device: controller) else { continue }
+                guard let accessory = await Self.loadAccessory(for: ObjectIdentifier(controller)) else { continue }
                 guard generation == ticket else { return }
                 insert(accessory, device: controller, into: &found)
             }
